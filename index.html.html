@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>딱정산 - 차수별 더치페이 정산기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #f4f6f9;
+      color: #191f28;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+      border: 1px solid #eef0f3;
+    }
+    .chip {
+      transition: all 0.15s ease;
+    }
+    .chip-active {
+      background-color: #3182f6;
+      color: #ffffff;
+      border-color: #3182f6;
+    }
+    .chip-inactive {
+      background-color: #f2f4f6;
+      color: #4e5968;
+      border-color: #e5e8eb;
+    }
+    .toast {
+      position: fixed;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(25, 31, 40, 0.92);
+      color: #fff;
+      padding: 11px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 50;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-28">
+  <div class="max-w-lg mx-auto px-4 pt-6 space-y-5">
+    <!-- 헤더 -->
+    <header class="flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#3182F6] text-white font-bold text-sm">딱</span>
+          <h1 class="text-xl font-extrabold tracking-tight text-[#191F28]">딱정산</h1>
+        </div>
+        <p class="text-xs text-[#6B7684] mt-1">1·2·3차 주르륵 적으면 최소 송금 경로를 딱 알려줘요</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btnLoadSample" class="text-xs font-medium px-3 py-1.5 rounded-full bg-white border border-[#E5E8EB] text-[#4E5968] hover:bg-[#F2F4F6] transition">
+          예시
+        </button>
+        <button id="btnReset" class="text-xs font-medium px-3 py-1.5 rounded-full bg-white border border-[#E5E8EB] text-[#EF4444] hover:bg-red-50 transition">
+          초기화
+        </button>
+      </div>
+    </header>
+
+    <!-- 1. 모임 멤버 -->
+    <section class="card p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-[#191F28]">모임 멤버</h2>
+        <span id="memberCount" class="text-xs font-medium text-[#6B7684]">0명</span>
+      </div>
+      <div class="flex gap-2">
+        <input id="memberInput" type="text" placeholder="이름 입력 (예: 지현)" maxlength="10"
+          class="flex-1 px-3.5 py-2.5 text-sm rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] focus:outline-none focus:border-[#3182F6] focus:bg-white transition" />
+        <button id="btnAddMember"
+          class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-[#3182F6] text-white hover:bg-[#1B64DA] active:scale-[0.98] transition shrink-0">
+          추가
+        </button>
+      </div>
+      <div id="memberList" class="flex flex-wrap gap-2 pt-1"></div>
+    </section>
+
+    <!-- 2. 차수별 지출 -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between px-1">
+        <h2 class="text-sm font-bold text-[#191F28]">차수별 지출 내역</h2>
+        <span id="totalExpenseBadge" class="text-xs font-bold text-[#3182F6]">총 0원</span>
+      </div>
+      <div id="expenseList" class="space-y-3"></div>
+      <button id="btnAddExpense"
+        class="w-full py-3.5 rounded-2xl border-2 border-dashed border-[#D1D6DB] text-sm font-semibold text-[#4E5968] hover:border-[#3182F6] hover:text-[#3182F6] hover:bg-blue-50/40 transition">
+        + 차수 추가하기
+      </button>
+    </section>
+
+    <!-- 3. 정산 결과 -->
+    <section class="card p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-[#191F28]">최소 송금 경로</h2>
+        <span id="transferCountBadge" class="text-xs font-semibold text-[#10B981]">0건</span>
+      </div>
+
+      <!-- 나누어떨어지지 않을 때 알림 배너 -->
+      <div id="remainderAlert" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 leading-relaxed">
+      </div>
+
+      <!-- 송금 목록 -->
+      <div id="transferList" class="space-y-2.5"></div>
+
+      <!-- 멤버별 상세 -->
+      <div class="pt-3 border-t border-[#F2F4F6] space-y-2">
+        <h3 class="text-xs font-bold text-[#6B7684]">멤버별 정산 상세 (누르면 내역 보기)</h3>
+        <div id="summaryList" class="space-y-2"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 하단 고정 액션 바 -->
+  <div class="fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur border-t border-[#E5E8EB] z-40">
+    <div class="max-w-lg mx-auto px-4 py-3 flex gap-2.5">
+      <button id="btnCopy"
+        class="flex-1 py-3.5 rounded-2xl bg-[#3182F6] text-white text-sm font-bold hover:bg-[#1B64DA] active:scale-[0.98] transition">
+        카톡 공유 복사
+      </button>
+      <button id="btnSaveSheet"
+        class="px-5 py-3.5 rounded-2xl bg-[#10B981] text-white text-sm font-bold hover:bg-[#059669] active:scale-[0.98] transition shrink-0">
+        시트 저장
+      </button>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'dutchpay_exact_v2';
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwQr4Wq3qdV80SRnkzy5sMrfsbrN0WToZSBP0DZRAkw_YZIHO32xpaeAf11wi2ddodm/exec';
+
+    let state = {
+      members: [],
+      expenses: [],
+      completedTransfers: {},
+      expandedMembers: {}
+    };
+
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function isExactInteger(num) {
+      return Math.abs(num - Math.round(num)) < 1e-6;
+    }
+
+    function getRecommendedAmount(num) {
+      return Math.ceil(num / 10) * 10;
+    }
+
+    function formatNumber(num) {
+      if (isExactInteger(num)) {
+        return Math.round(num).toLocaleString('ko-KR');
+      }
+      const fixed2 = (Math.trunc(num * 100) / 100);
+      const isFiniteTwo = Math.abs(num - fixed2) < 1e-6;
+      const parts = fixed2.toFixed(isFiniteTwo ? 2 : 2).split('.');
+      const intPart = Number(parts[0]).toLocaleString('ko-KR');
+      const decPart = parts[1].replace(/0+$/, '');
+      if (!decPart) return intPart + (isFiniteTwo ? '' : '...');
+      return `${intPart}.${decPart}${isFiniteTwo ? '' : '...'}`;
+    }
+
+    function parseAmount(value) {
+      const cleaned = String(value || '').replace(/[^0-9]/g, '');
+      return cleaned ? Number(cleaned) : 0;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function loadSample() {
+      state = {
+        members: ['나', '민수', '지현', '태호'],
+        expenses: [
+          { id: 'e1', title: '1차 고깃집', payer: '나', amount: 120000, participants: ['나', '민수', '지현', '태호'] },
+          { id: 'e2', title: '2차 맥주', payer: '민수', amount: 64000, participants: ['나', '민수', '지현'] },
+          { id: 'e3', title: '3차 노래방', payer: '지현', amount: 30000, participants: ['민수', '지현', '태호'] }
+        ],
+        completedTransfers: {},
+        expandedMembers: {}
+      };
+      saveState();
+      renderAll();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.warn('localStorage save failed:', err);
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.members) && Array.isArray(parsed.expenses)) {
+            state = {
+              members: parsed.members,
+              expenses: parsed.expenses,
+              completedTransfers: parsed.completedTransfers || {},
+              expandedMembers: parsed.expandedMembers || {}
+            };
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('localStorage load failed:', err);
+      }
+      loadSample();
+    }
+
+    // 핵심 정산 알고리즘 (순액 계산 + Greedy 최소 송금 매칭)
+    function calculateSettlement() {
+      const paid = {};
+      const owed = {};
+      const details = {};
+
+      state.members.forEach((m) => {
+        paid[m] = 0;
+        owed[m] = 0;
+        details[m] = [];
+      });
+
+      let totalExpense = 0;
+      const unevenExpenses = [];
+
+      state.expenses.forEach((exp) => {
+        const amount = Number(exp.amount) || 0;
+        const validParticipants = (exp.participants || []).filter((p) => state.members.includes(p));
+        if (amount <= 0 || validParticipants.length === 0 || !state.members.includes(exp.payer)) return;
+
+        totalExpense += amount;
+        paid[exp.payer] += amount;
+
+        const share = amount / validParticipants.length;
+        if (!isExactInteger(share)) {
+          unevenExpenses.push({ title: exp.title || '지출', share });
+        }
+
+        details[exp.payer].push({
+          title: exp.title || '지출',
+          type: 'paid',
+          amount
+        });
+
+        validParticipants.forEach((p) => {
+          owed[p] += share;
+          details[p].push({
+            title: exp.title || '지출',
+            type: 'owed',
+            amount: share
+          });
+        });
+      });
+
+      const summaries = state.members.map((m) => ({
+        name: m,
+        paid: paid[m],
+        owed: owed[m],
+        net: paid[m] - owed[m],
+        details: details[m]
+      }));
+
+      // Greedy 최소 송금 경로 계산
+      const creditors = [];
+      const debtors = [];
+      summaries.forEach((s) => {
+        if (s.net > 1e-4) creditors.push({ name: s.name, amount: s.net });
+        else if (s.net < -1e-4) debtors.push({ name: s.name, amount: -s.net });
+      });
+
+      creditors.sort((a, b) => b.amount - a.amount);
+      debtors.sort((a, b) => b.amount - a.amount);
+
+      const transfers = [];
+      let i = 0;
+      let j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const send = Math.min(debtors[i].amount, creditors[j].amount);
+        if (send > 1e-4) {
+          transfers.push({
+            key: `${debtors[i].name}->${creditors[j].name}:${Math.round(send * 100)}`,
+            from: debtors[i].name,
+            to: creditors[j].name,
+            amount: send
+          });
+        }
+        debtors[i].amount -= send;
+        creditors[j].amount -= send;
+        if (debtors[i].amount < 1e-4) i++;
+        if (creditors[j].amount < 1e-4) j++;
+      }
+
+      return { totalExpense, summaries, transfers, unevenExpenses };
+    }
+
+    function renderMembers() {
+      document.getElementById('memberCount').textContent = `${state.members.length}명`;
+      const container = document.getElementById('memberList');
+      if (state.members.length === 0) {
+        container.innerHTML = `<p class="text-xs text-[#8B95A1]">멤버를 추가해 주세요.</p>`;
+        return;
+      }
+      container.innerHTML = state.members.map((m) => `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F4F6] text-[#191F28] text-xs font-semibold">
+          ${escapeHtml(m)}
+          <button data-remove-member="${escapeHtml(m)}" class="text-[#8B95A1] hover:text-[#EF4444] font-bold leading-none">×</button>
+        </span>
+      `).join('');
+    }
+
+    function renderExpenses() {
+      const container = document.getElementById('expenseList');
+      if (state.expenses.length === 0) {
+        container.innerHTML = `<div class="card p-6 text-center text-xs text-[#8B95A1]">차수를 추가해서 지출 내역을 입력해 보세요.</div>`;
+        return;
+      }
+
+      container.innerHTML = state.expenses.map((exp, idx) => {
+        const payerOptions = state.members.map((m) =>
+          `<option value="${escapeHtml(m)}" ${exp.payer === m ? 'selected' : ''}>${escapeHtml(m)}</option>`
+        ).join('');
+
+        const participantChips = state.members.map((m) => {
+          const active = (exp.participants || []).includes(m);
+          return `
+            <button data-toggle-participant="${exp.id}" data-member="${escapeHtml(m)}"
+              class="chip px-2.5 py-1 rounded-full border text-xs font-semibold ${active ? 'chip-active' : 'chip-inactive'}">
+              ${escapeHtml(m)}
+            </button>
+          `;
+        }).join('');
+
+        const shareText = (exp.amount > 0 && (exp.participants || []).length > 0)
+          ? `1인당 ${formatNumber(exp.amount / exp.participants.length)}원`
+          : '참석자 선택 필요';
+
+        return `
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-[#3182F6] bg-blue-50 px-2 py-0.5 rounded-md shrink-0">${idx + 1}차</span>
+              <input data-exp-title="${exp.id}" type="text" value="${escapeHtml(exp.title)}" placeholder="장소/항목명"
+                class="flex-1 text-sm font-bold text-[#191F28] bg-transparent border-b border-transparent focus:border-[#3182F6] focus:outline-none py-0.5" />
+              <button data-remove-exp="${exp.id}" class="text-xs text-[#8B95A1] hover:text-[#EF4444] font-semibold px-1.5 py-0.5">삭제</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-medium text-[#6B7684] mb-1">결제자</label>
+                <select data-exp-payer="${exp.id}"
+                  class="w-full px-3 py-2 text-xs font-semibold rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] focus:outline-none focus:border-[#3182F6]">
+                  ${payerOptions}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-[#6B7684] mb-1">금액 (원)</label>
+                <input data-exp-amount="${exp.id}" type="text" inputmode="numeric"
+                  value="${exp.amount ? Number(exp.amount).toLocaleString('ko-KR') : ''}" placeholder="0"
+                  class="w-full px-3 py-2 text-xs font-bold rounded-xl bg-[#F9FAFB] border border-[#E5E8EB] text-right focus:outline-none focus:border-[#3182F6]" />
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium text-[#6B7684]">참석자 · <span class="text-[#3182F6] font-semibold">${shareText}</span></span>
+                <button data-select-all="${exp.id}" class="text-[11px] font-semibold text-[#6B7684] hover:text-[#3182F6]">전체 선택</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">${participantChips}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderResults(result) {
+      document.getElementById('totalExpenseBadge').textContent = `총 ${formatNumber(result.totalExpense)}원`;
+      document.getElementById('transferCountBadge').textContent = `${result.transfers.length}건`;
+
+      const alertEl = document.getElementById('remainderAlert');
+      const hasUnevenTransfer = result.transfers.some((t) => !isExactInteger(t.amount));
+      if (result.unevenExpenses.length > 0 || hasUnevenTransfer) {
+        const sample = result.unevenExpenses[0];
+        const sampleText = sample ? ` (${escapeHtml(sample.title)}: 1인당 ${formatNumber(sample.share)}원)` : '';
+        alertEl.innerHTML = `💡 딱 떨어지지 않는 금액이 있어요${sampleText}. 정확한 소수점을 그대로 표시하고, 옆에 <b>10원 단위 올림 추천 금액</b>을 함께 적었어요.`;
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+      }
+
+      const transferContainer = document.getElementById('transferList');
+      if (result.transfers.length === 0) {
+        transferContainer.innerHTML = `<p class="text-xs text-[#8B95A1] text-center py-4">보낼 정산 내역이 없어요.</p>`;
+      } else {
+        transferContainer.innerHTML = result.transfers.map((t) => {
+          const done = Boolean(state.completedTransfers[t.key]);
+          const uneven = !isExactInteger(t.amount);
+          const recBadge = uneven
+            ? `<span class="inline-block ml-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-[#3182F6] text-[11px] font-bold">추천 ${getRecommendedAmount(t.amount).toLocaleString('ko-KR')}원</span>`
+            : '';
+          return `
+            <label class="flex items-center justify-between p-3.5 rounded-2xl border border-[#EEF0F3] bg-[#F9FAFB] cursor-pointer transition ${done ? 'opacity-50' : ''}">
+              <div class="flex items-center gap-3 min-w-0">
+                <input type="checkbox" data-check-transfer="${escapeHtml(t.key)}" ${done ? 'checked' : ''}
+                  class="w-4 h-4 accent-[#3182F6] rounded shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-sm font-bold text-[#191F28] ${done ? 'line-through' : ''}">
+                    ${escapeHtml(t.from)} <span class="text-[#8B95A1] font-normal mx-1">→</span> ${escapeHtml(t.to)}
+                  </div>
+                  <div class="text-xs text-[#3182F6] font-extrabold mt-0.5 ${done ? 'line-through' : ''}">
+                    ${formatNumber(t.amount)}원 ${recBadge}
+                  </div>
+                </div>
+              </div>
+              <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full shrink-0 ${done ? 'bg-[#E5E8EB] text-[#6B7684]' : 'bg-white text-[#10B981] border border-emerald-100'}">
+                ${done ? '완료' : '송금전'}
+              </span>
+            </label>
+          `;
+        }).join('');
+      }
+
+      const summaryContainer = document.getElementById('summaryList');
+      summaryContainer.innerHTML = result.summaries.map((s) => {
+        const netColor = s.net > 1e-4 ? 'text-[#10B981]' : (s.net < -1e-4 ? 'text-[#EF4444]' : 'text-[#6B7684]');
+        const netSign = s.net > 1e-4 ? '+' : (s.net < -1e-4 ? '-' : '');
+        const expanded = Boolean(state.expandedMembers[s.name]);
+        const detailRows = s.details.length === 0
+          ? `<div class="text-[11px] text-[#8B95A1]">관련 내역 없음</div>`
+          : s.details.map((d) => `
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[#4E5968]">${escapeHtml(d.title)} (${d.type === 'paid' ? '결제' : '부담'})</span>
+                <span class="font-semibold ${d.type === 'paid' ? 'text-[#10B981]' : 'text-[#EF4444]'}">
+                  ${d.type === 'paid' ? '+' : '-'}${formatNumber(d.amount)}원
+                </span>
+              </div>
+            `).join('');
+
+        return `
+          <div class="rounded-xl border border-[#EEF0F3] bg-white overflow-hidden">
+            <button data-toggle-summary="${escapeHtml(s.name)}" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[#F9FAFB] transition">
+              <div>
+                <span class="text-xs font-bold text-[#191F28]">${escapeHtml(s.name)}</span>
+                <span class="text-[11px] text-[#8B95A1] ml-1.5">결제 ${formatNumber(s.paid)} · 부담 ${formatNumber(s.owed)}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold ${netColor}">${netSign}${formatNumber(Math.abs(s.net))}원</span>
+                <span class="text-[10px] text-[#8B95A1]">${expanded ? '▲' : '▼'}</span>
+              </div>
+            </button>
+            ${expanded ? `<div class="px-3.5 py-2.5 bg-[#F9FAFB] border-t border-[#F2F4F6] space-y-1">${detailRows}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderMembers();
+      renderExpenses();
+      const result = calculateSettlement();
+      renderResults(result);
+    }
+
+    function buildShareText(result) {
+      const lines = ['[딱정산 결과 요약]', `총 지출: ${formatNumber(result.totalExpense)}원`, ''];
+      if (result.transfers.length === 0) {
+        lines.push('보낼 정산 내역이 없습니다.');
+      } else {
+        lines.push('📌 최소 송금 경로');
+        result.transfers.forEach((t) => {
+          const rec = !isExactInteger(t.amount) ? ` (추천: ${getRecommendedAmount(t.amount).toLocaleString('ko-KR')}원)` : '';
+          lines.push(`- ${t.from} → ${t.to} : ${formatNumber(t.amount)}원${rec}`);
+        });
+      }
+      if (result.unevenExpenses.length > 0) {
+        lines.push('', '※ 딱 떨어지지 않는 금액은 10원 단위 올림 추천 금액을 함께 표기했어요.');
+      }
+      return lines.join('\n');
+    }
+
+    // 구글 시트(더치_DB / 시트1) 저장
+    async function saveSettlementToSheet(result) {
+      const safeResult = result || calculateSettlement();
+      const payload = {
+        id: `dutch-${Date.now()}`,
+        title: `정산 (${(state.expenses || []).map((e) => e.title || '지출').join(', ')})`,
+        payer: (state.members || []).join(', '),
+        amount: Number(safeResult.totalExpense) || 0,
+        participants: (safeResult.transfers || []).map((t) => {
+          const rec = !isExactInteger(t.amount) ? ` (추천:${getRecommendedAmount(t.amount)})` : '';
+          return `${t.from}→${t.to}: ${formatNumber(t.amount)}원${rec}`;
+        }),
+        status: (safeResult.transfers || []).length > 0 &&
+                (safeResult.transfers || []).every((t) => Boolean(state.completedTransfers && state.completedTransfers[t.key]))
+          ? '완료'
+          : '미완료'
+      };
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+      try {
+        await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        showToast('구글 시트로 저장 요청을 보냈어요!');
+      } catch (err) {
+        console.error('Sheet save error:', err);
+        showToast('시트 저장에 실패했지만 계산 결과는 그대로예요.');
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
+
+    // 이벤트 바인딩
+    document.getElementById('btnAddMember').addEventListener('click', () => {
+      const input = document.getElementById('memberInput');
+      const name = input.value.trim();
+      if (!name) return;
+      if (state.members.includes(name)) {
+        showToast('이미 있는 멤버 이름이에요.');
+        return;
+      }
+      state.members.push(name);
+      input.value = '';
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('memberInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('btnAddMember').click();
+    });
+
+    document.getElementById('btnAddExpense').addEventListener('click', () => {
+      if (state.members.length === 0) {
+        showToast('먼저 모임 멤버를 추가해 주세요.');
+        return;
+      }
+      state.expenses.push({
+        id: `exp-${Date.now()}`,
+        title: `${state.expenses.length + 1}차`,
+        payer: state.members[0],
+        amount: 0,
+        participants: [...state.members]
+      });
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnLoadSample').addEventListener('click', () => {
+      loadSample();
+      showToast('예시 데이터를 불러왔어요.');
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+      state = { members: [], expenses: [], completedTransfers: {}, expandedMembers: {} };
+      saveState();
+      renderAll();
+      showToast('초기화했어요.');
+    });
+
+    document.getElementById('btnCopy').addEventListener('click', async () => {
+      const text = buildShareText(calculateSettlement());
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('카톡 공유용 텍스트를 복사했어요!');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('카톡 공유용 텍스트를 복사했어요!');
+      }
+    });
+
+    document.getElementById('btnSaveSheet').addEventListener('click', async () => {
+      const btn = document.getElementById('btnSaveSheet');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      const originalText = btn.textContent;
+      btn.textContent = '저장 중...';
+      try {
+        await saveSettlementToSheet(calculateSettlement());
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+
+    document.body.addEventListener('click', (e) => {
+      const removeMember = e.target.getAttribute('data-remove-member');
+      if (removeMember) {
+        state.members = state.members.filter((m) => m !== removeMember);
+        state.expenses.forEach((exp) => {
+          exp.participants = (exp.participants || []).filter((p) => p !== removeMember);
+          if (exp.payer === removeMember) exp.payer = state.members[0] || '';
+        });
+        saveState();
+        renderAll();
+        return;
+      }
+
+      const removeExp = e.target.getAttribute('data-remove-exp');
+      if (removeExp) {
+        state.expenses = state.expenses.filter((exp) => exp.id !== removeExp);
+        saveState();
+        renderAll();
+        return;
+      }
+
+      const togglePart = e.target.getAttribute('data-toggle-participant');
+      if (togglePart) {
+        const member = e.target.getAttribute('data-member');
+        const exp = state.expenses.find((x) => x.id === togglePart);
+        if (exp) {
+          if (exp.participants.includes(member)) {
+            exp.participants = exp.participants.filter((p) => p !== member);
+          } else {
+            exp.participants.push(member);
+          }
+          saveState();
+          renderAll();
+        }
+        return;
+      }
+
+      const selectAll = e.target.getAttribute('data-select-all');
+      if (selectAll) {
+        const exp = state.expenses.find((x) => x.id === selectAll);
+        if (exp) {
+          exp.participants = [...state.members];
+          saveState();
+          renderAll();
+        }
+        return;
+      }
+
+      const summaryBtn = e.target.closest('[data-toggle-summary]');
+      if (summaryBtn) {
+        const name = summaryBtn.getAttribute('data-toggle-summary');
+        state.expandedMembers[name] = !state.expandedMembers[name];
+        renderResults(calculateSettlement());
+      }
+    });
+
+    document.body.addEventListener('change', (e) => {
+      const payerExp = e.target.getAttribute('data-exp-payer');
+      if (payerExp) {
+        const exp = state.expenses.find((x) => x.id === payerExp);
+        if (exp) {
+          exp.payer = e.target.value;
+          saveState();
+          renderResults(calculateSettlement());
+        }
+        return;
+      }
+
+      const transferKey = e.target.getAttribute('data-check-transfer');
+      if (transferKey) {
+        state.completedTransfers[transferKey] = e.target.checked;
+        saveState();
+        renderResults(calculateSettlement());
+      }
+    });
+
+    document.body.addEventListener('input', (e) => {
+      const titleExp = e.target.getAttribute('data-exp-title');
+      if (titleExp) {
+        const exp = state.expenses.find((x) => x.id === titleExp);
+        if (exp) {
+          exp.title = e.target.value;
+          saveState();
+          renderResults(calculateSettlement());
+        }
+        return;
+      }
+
+      const amountExp = e.target.getAttribute('data-exp-amount');
+      if (amountExp) {
+        const exp = state.expenses.find((x) => x.id === amountExp);
+        if (exp) {
+          const val = parseAmount(e.target.value);
+          exp.amount = val;
+          e.target.value = val ? val.toLocaleString('ko-KR') : '';
+          saveState();
+          renderResults(calculateSettlement());
+        }
+      }
+    });
+
+    // 시작
+    loadState();
+    renderAll();
+  </script>
+</body>
+</html>
